@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MakerCare Local Toolkit</title>
+  <meta name="description" content="Offline, rule-based toolkit for older adults in rural areas to generate assistive solutions." />
+  <style>
+    :root{--accent:#0d319e;--accent2:#ec8d55;--muted:#6b7280;--bg:#f8fafc}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Arial;margin:0;background:var(--bg);color:#0f172a}
+    .container{max-width:980px;margin:24px auto;padding:16px}
+    header{display:flex;gap:12px;align-items:center}
+    .logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+    h1{margin:0;font-size:20px}
+    p.lead{color:var(--muted);margin:6px 0 18px}
+    .card{background:#fff;padding:16px;border-radius:10px;box-shadow:0 8px 24px rgba(10,20,40,0.04)}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    @media(max-width:920px){.grid{grid-template-columns:1fr}}
+    label{display:block;margin-top:12px;font-weight:600}
+    .small{font-size:13px;color:var(--muted);margin-top:6px}
+    .choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .choice{padding:8px 10px;border-radius:8px;border:1px solid #e6eef6;background:#f9fbff;cursor:pointer}
+    .choice.active{border-color:var(--accent);background:linear-gradient(90deg,#eef2ff,#fff)}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:700;border:none;cursor:pointer}
+    .btn.secondary{background:#fff;color:var(--accent);border:1px solid #e6eef6}
+    .result{margin-top:12px}
+    textarea{width:100%;min-height:120px;border-radius:8px;border:1px solid #e6eef6;padding:10px}
+  </style>
+</head>
+<body>
+<div class="container">
+<header>
+  <div class="logo">MC</div>
+  <div>
+    <h1>MakerCare Local Decision Toolkit</h1>
+    <p class="lead">Select your needs → physical condition → budget. The system generates suggestions using offline rule-based logic.</p>
+  </div>
+</header>
+
+<div class="grid" style="margin-top:18px">
+<main>
+  <div class="card" id="question-card">
+    <h3>1. Basic Information</h3>
+
+    <label>Main Difficulties (multiple choice)</label>
+    <div class="choices" id="q-problems"></div>
+
+    <label>Physical Condition (single choice)</label>
+    <div class="choices" id="q-body"></div>
+
+    <label>Mobility (single choice)</label>
+    <div class="choices" id="q-mobility"></div>
+
+    <label>Budget Level</label>
+    <div class="choices" id="q-economy"></div>
+
+    <label>Willingness to use electronic devices</label>
+    <div class="choices" id="q-tech"></div>
+
+    <label>Additional Notes (optional)</label>
+    <textarea id="q-notes" placeholder="Describe your home layout, usage needs, or existing tools..."></textarea>
+
+    <div style="margin-top:14px;display:flex;gap:8px;align-items:center">
+      <button class="btn" id="btn-generate">Generate Plan (Offline Rules)</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px" id="result-card">
+    <h3>Generated Result</h3>
+    <div id="result-area" class="result muted">No result yet.</div>
+    <div id="download-area" class="files"></div>
+  </div>
+</main>
+
+<aside>
+  <div class="card">
+    <h4>About This Toolkit</h4>
+    <p class="small">This toolkit works fully offline. All recommendations are generated using predefined rules designed for rural older adults with mobility or daily-life difficulties.</p>
+
+    <h4>Printing & Export</h4>
+    <p class="small">After generating a plan, you can export it as text or print it for field use.</p>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h4>Included Question Sets</h4>
+    <p class="small">The toolkit includes mobility, grip strength, toileting, vision, hearing, budget, and device preferences. You can expand these categories in the code.</p>
+  </div>
+</aside>
+</div>
+</div>
+
+<script>
+// QUESTION SETS (ENGLISH)
+const PROBLEMS=[
+  {id:'p1',label:'Unstable walking / fall risk'},
+  {id:'p2',label:'Difficulty standing up / getting out of bed'},
+  {id:'p3',label:'Weak grip or hand tremor'},
+  {id:'p4',label:'Difficulty opening bottles / small buttons'},
+  {id:'p5',label:'Toileting difficulty'},
+  {id:'p6',label:'Poor vision'},
+  {id:'p7',label:'Hearing difficulty'},
+  {id:'p8',label:'Chronic pain / discomfort'}
+];
+
+const BODY=[
+  {id:'b1',label:'Lower-body difficulty (upper-body relatively good)'},
+  {id:'b2',label:'Upper-body difficulty (lower-body better)'},
+  {id:'b3',label:'Weak overall condition'},
+  {id:'b4',label:'Mild limitation only'}
+];
+
+const MOBILITY=[
+  {id:'m1',label:'Walks independently (with walker)'},
+  {id:'m2',label:'Needs assistance for short distances'},
+  {id:'m3',label:'Requires full assistance'}
+];
+
+const ECON=[
+  {id:'e1',label:'Low budget (prefer very low cost or free)'},
+  {id:'e2',label:'Medium budget'},
+  {id:'e3',label:'High budget (can purchase or 3D print parts)'}
+];
+
+const TECH=[
+  {id:'t1',label:'Comfortable using smartphone'},
+  {id:'t2',label:'Only basic phone (calls only)'},
+  {id:'t3',label:'Does not want electronic devices'}
+];
+
+// RENDER CHOICES
+function mountChoices(id,list,multi=false){
+  const el=document.getElementById(id);
+  el.dataset.multi=multi;
+  list.forEach(item=>{
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='choice';
+    btn.innerText=item.label;
+    btn.dataset.id=item.id;
+    btn.dataset.label=item.label;
+    btn.addEventListener('click',()=>toggleChoice(btn));
+    el.appendChild(btn);
+  })
+}
+
+function toggleChoice(btn){
+  const multi=btn.parentElement.dataset.multi==='true';
+  if(multi){btn.classList.toggle('active');}
+  else{
+    btn.parentElement.querySelectorAll('.choice').forEach(c=>c.classList.remove('active'));
+    btn.classList.add('active');
+  }
+}
+
+mountChoices('q-problems',PROBLEMS,true);
+mountChoices('q-body',BODY,false);
+mountChoices('q-mobility',MOBILITY,false);
+mountChoices('q-economy',ECON,false);
+mountChoices('q-tech',TECH,false);
+
+// DATA EXTRACTION
+function getSelected(id){
+  return [...document.getElementById(id).querySelectorAll('.choice.active')]
+    .map(b=>({id:b.dataset.id,label:b.dataset.label}))
+}
+
+function buildProfile(){
+  return{
+    problems:getSelected('q-problems'),
+    body:getSelected('q-body'),
+    mobility:getSelected('q-mobility'),
+    economy:getSelected('q-economy'),
+    tech:getSelected('q-tech'),
+    notes:document.getElementById('q-notes').value.trim()
+  }
+}
+
+// RULE-BASED LOCAL PLAN
+function generateLocalPlan(profile){
+  const L=[];
+  L.push('<h4>Overview</h4><p>Based on your selections, here are suitable low-cost solutions using locally available materials.</p>');
+
+  if(profile.problems.some(p=>['p1','p2'].includes(p.id))){
+    L.push('<h4>Mobility & Safety Support</h4>');
+    if(profile.mobility.some(m=>m.id==='m3')){
+      L.push('<p>Recommendation: Install stable handrails made from bamboo/PVC, ensure anti-slip flooring, and schedule regular checks.</p>');
+      L.push('<p><strong>Materials:</strong> Bamboo (2 pcs), PVC pipe (1 pc), zip ties, screws, sponge padding.</p>');
+    }else{
+      L.push('<p>Recommendation: Build a lightweight walker or stabilizing frame.</p>');
+      L.push('<p><strong>Materials:</strong> PVC pipes, wooden board, screws, optional small wheels.</p>');
+    }
+  }
+
+  if(profile.problems.some(p=>['p3','p4'].includes(p.id))){
+    L.push('<h4>Hand Grip Support</h4>');
+    L.push('<p>Use sponge or heat-shrink tubing to thicken handles; optional soft 3D-printed grips if budget allows.</p>');
+  }
+
+  if(profile.problems.some(p=>p.id==='p5')){
+    L.push('<h4>Toileting Assistance</h4>');
+    L.push('<p>Install raised toilet seat or portable handrail frame.</p>');
+    L.push('<p><strong>Materials:</strong> Steel/PVC rails, screws, wood base.</p>');
+  }
+
+  if(profile.problems.some(p=>p.id==='p6')){
+    L.push('<h4>Vision Support</h4>');
+    L.push('<p>Large-print labels, high-contrast markers, or magnifying tools.</p>');
+  }
+
+  if(profile.problems.some(p=>p.id==='p7')){
+    L.push('<h4>Hearing Support</h4>');
+    L.push('<p>Use vibration/light alerts instead of sound cues; consult local clinic for basic hearing aids.</p>');
+  }
+
+  if(profile.economy.some(e=>e.id==='e1')){
+    L.push('<h4>Low Budget Mode</h4>');
+    L.push('<p>Use bamboo, scrap wood, and small hardware items; avoid 3D printing to reduce cost.</p>');
+  }
+
+  if(profile.economy.some(e=>e.id==='e3')){
+    L.push('<h4>Higher Budget Options</h4>');
+    L.push('<p>Use 3D-printed joints for better stability and comfort.</p>');
+  }
+
+  if(profile.notes){
+    L.push('<h4>Notes</h4><p>'+profile.notes.replace(/</g,'&lt;')+'</p>');
+  }
+
+  L.push('<h4>Action Steps</h4><ol><li>Identify priority issues (safety first)</li><li>Purchase materials from local stores</li><li>Assemble or request help from local makers</li><li>Review after one week and adjust</li></ol>');
+
+  L.push('<button class="btn secondary" onclick="exportPlan()">Export Text</button>');
+  L.push('<button class="btn secondary" style="margin-left:8px" onclick="printPlan()">Print</button>');
+
+  return L.join('');
+}
+
+document.getElementById('btn-generate').addEventListener('click',()=>{
+  const p=buildProfile();
+  document.getElementById('result-area').innerHTML=generateLocalPlan(p);
+});
+
+// EXPORT TEXT
+function exportPlan(){
+  const text=document.getElementById('result-area').innerText;
+  const blob=new Blob([text],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='MakerCare_Plan.txt';
+  a.click();
+}
+
+// PRINT
+function printPlan(){
+  window.print();
+}
+</script>
+</body>
+</html>
